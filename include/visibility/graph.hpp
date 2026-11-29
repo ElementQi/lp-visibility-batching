@@ -19,10 +19,16 @@ inline double dot(const Vector &a, const Vector &b) {
 // primal and polar graphs is used, so only that many normal equations enter.
 class Projector {
     Matrix graph_, triangular_;
+    struct Term {
+        size_t slot;
+        double value;
+    };
+    std::vector<std::vector<Term>> sparse_;
     bool polar_;
 
   public:
-    explicit Projector(const Matrix &matrix) : polar_(matrix.front().size() < matrix.size()) {
+    Projector(const Matrix &matrix, size_t nonzeros)
+        : polar_(matrix.front().size() < matrix.size()) {
         if (polar_) {
             graph_.assign(matrix.front().size(), Vector(matrix.size()));
             for (size_t i = 0; i < matrix.size(); ++i) {
@@ -34,6 +40,13 @@ class Projector {
             graph_ = matrix;
         }
         const size_t r = graph_.size();
+        if (nonzeros <= r * graph_[0].size() / 4) {
+            sparse_.resize(r);
+            for (size_t i = 0; i < r; ++i)
+                for (size_t j = 0; j < graph_[i].size(); ++j)
+                    if (graph_[i][j] != 0.)
+                        sparse_[i].push_back({j, graph_[i][j]});
+        }
         triangular_.assign(r, Vector(r));
         for (size_t i = 0; i < r; ++i) {
             for (size_t j = 0; j <= i; ++j) {
@@ -51,8 +64,14 @@ class Projector {
         auto &p = polar_ ? negative : positive;
         auto &q = polar_ ? positive : negative;
         for (size_t i = 0; i < r; ++i) {
-            double v = z[piv + i] +
-                       std::inner_product(graph_[i].begin(), graph_[i].end(), z.begin() + free, 0.);
+            double product = 0.;
+            if (sparse_.empty())
+                product =
+                    std::inner_product(graph_[i].begin(), graph_[i].end(), z.begin() + free, 0.);
+            else
+                for (auto term : sparse_[i])
+                    product += term.value * z[free + term.slot];
+            double v = z[piv + i] + product;
             for (size_t j = 0; j < i; ++j) {
                 v -= triangular_[i][j] * p[piv + j];
             }
@@ -67,12 +86,101 @@ class Projector {
         }
         std::fill(p.begin() + free, p.begin() + free + d, 0.);
         for (size_t i = 0; i < r; ++i) {
-            for (size_t j = 0; j < d; ++j) {
-                p[free + j] += p[piv + i] * graph_[i][j];
+            if (sparse_.empty()) {
+                for (size_t j = 0; j < d; ++j)
+                    p[free + j] += p[piv + i] * graph_[i][j];
+            } else {
+                for (auto term : sparse_[i])
+                    p[free + term.slot] += p[piv + i] * term.value;
             }
         }
         for (size_t j = 0; j < z.size(); ++j) {
             q[j] = z[j] - p[j];
+        }
+    }
+};
+
+// Fundamental graph equations have one unit pivot each. Round their remaining
+// coefficients toward zero and charge the omitted interval once per equation.
+// This also covers a true nonzero coefficient represented by a stored zero.
+class DictionaryBounds {
+    static constexpr Integer grid = Integer{1} << 20;
+    static constexpr Integer cap = 5 * grid * detail::unit;
+    struct Entry {
+        size_t slot;
+        Integer coefficient;
+    };
+    struct Equation {
+        std::vector<Entry> terms;
+        Integer error = 0;
+    };
+
+    static bool reduce(Integer budget, Integer coefficient, Integer &upper) {
+        if (budget >= coefficient * upper)
+            return false;
+        Integer bound = (budget + coefficient - 1) / coefficient;
+        if (bound >= upper)
+            return false;
+        upper = bound;
+        return true;
+    }
+
+  public:
+    std::vector<Integer> upper[2];
+    std::vector<Label> labels;
+    DictionaryBounds() = default;
+    DictionaryBounds(const Matrix &matrix, double error)
+        : labels(matrix.size() + matrix.front().size(), Label::unresolved) {
+        const size_t r = matrix.size(), d = matrix.front().size(), n = r + d;
+        std::vector<Equation> equations[2];
+        equations[0].resize(r);
+        equations[1].resize(d);
+        const Integer radius = static_cast<Integer>(std::ceil(error * grid));
+        for (size_t i = 0; i < r; ++i) {
+            for (size_t j = 0; j < d; ++j) {
+                double scaled = matrix[i][j] * grid;
+                Integer c = static_cast<Integer>(scaled);
+                Integer leak = (radius + (scaled != c)) * detail::unit;
+                auto &row = equations[0][i];
+                auto &col = equations[1][j];
+                row.error = std::min(cap, row.error + leak);
+                col.error = std::min(cap, col.error + leak);
+                if (c) {
+                    row.terms.push_back({r + j, c});
+                    col.terms.push_back({i, -c});
+                }
+            }
+        }
+        for (int side = 0; side < 2; ++side) {
+            auto &u = upper[side];
+            u.assign(n, detail::unit);
+            const size_t offset = side ? r : 0;
+            for (int pass = 0; pass < 4; ++pass) {
+                bool changed = false;
+                for (size_t i = 0; i < equations[side].size(); ++i) {
+                    const auto &row = equations[side][i];
+                    Integer positive = std::min(cap, row.error + grid * u[offset + i]);
+                    Integer negative = row.error;
+                    for (auto entry : row.terms) {
+                        if (entry.coefficient > 0)
+                            positive = std::min(cap, positive + entry.coefficient * u[entry.slot]);
+                        else
+                            negative = std::min(cap, negative - entry.coefficient * u[entry.slot]);
+                    }
+                    changed |= reduce(negative, grid, u[offset + i]);
+                    for (auto entry : row.terms) {
+                        if (entry.coefficient > 0)
+                            changed |= reduce(negative, entry.coefficient, u[entry.slot]);
+                        else
+                            changed |= reduce(positive, -entry.coefficient, u[entry.slot]);
+                    }
+                }
+                if (!changed)
+                    break;
+            }
+            for (size_t i = 0; i < n; ++i)
+                if (u[i] < detail::unit / 3 && labels[i] == Label::unresolved)
+                    labels[i] = side ? Label::negative : Label::positive;
         }
     }
 };
@@ -99,9 +207,9 @@ class RowBounds {
 
   public:
     std::vector<Label> labels;
-    RowBounds(const Matrix &matrix, double error)
+    RowBounds(const Matrix &matrix, double error, DictionaryBounds &&basic)
         : r_(matrix.size()), d_(matrix.front().size()), n_(r_ + d_), entries_(r_, Row(d_)),
-          left_(n_), labels(n_, Label::unresolved) {
+          left_(n_), labels(std::move(basic.labels)) {
         const Integer radius = static_cast<Integer>(std::ceil(std::ldexp(error, 30)));
         for (size_t i = 0; i < r_; ++i) {
             for (size_t j = 0; j < d_; ++j) {
@@ -110,8 +218,14 @@ class RowBounds {
                                   static_cast<Integer>(std::ceil(x)) + radius};
             }
         }
-        for (auto &v : upper_) {
-            v.assign(n_, detail::unit);
+        if (labels.empty()) {
+            labels.assign(n_, Label::unresolved);
+            for (auto &v : upper_)
+                v.assign(n_, detail::unit);
+        } else {
+            left_ = std::count(labels.begin(), labels.end(), Label::unresolved);
+            for (int side = 0; side < 2; ++side)
+                upper_[side] = std::move(basic.upper[side]);
         }
     }
     bool done() const { return left_ == 0; }
@@ -207,6 +321,7 @@ inline std::vector<Label> screen_graph(const std::vector<std::vector<double>> &m
     }
     const size_t d = matrix.front().size(), n = matrix.size() + d;
     bool supported = entry_error <= 1;
+    size_t nonzeros = 0;
     for (const auto &row : matrix) {
         if (row.size() != d) {
             throw std::invalid_argument("inconsistent graph width");
@@ -216,17 +331,27 @@ inline std::vector<Label> screen_graph(const std::vector<std::vector<double>> &m
                 throw std::invalid_argument("nonfinite graph entry");
             }
             supported = supported && std::abs(x) <= 4;
+            nonzeros += x != 0.;
         }
     }
     if (!supported) {
         return std::vector<Label>(n, Label::unresolved);
     }
-    graph_detail::RowBounds bounds(matrix, entry_error);
+    graph_detail::DictionaryBounds basic;
+    // Store each nonzero twice (row and column). Use the sparse pass when
+    // its two incidence lists fit within one dense table of entries.
+    if (nonzeros <= matrix.size() * d / 2) {
+        basic = graph_detail::DictionaryBounds(matrix, entry_error);
+        if (std::find(basic.labels.begin(), basic.labels.end(), Label::unresolved) ==
+            basic.labels.end())
+            return basic.labels;
+    }
+    graph_detail::RowBounds bounds(matrix, entry_error, std::move(basic));
     bounds.basis_rows();
     if (bounds.done() || !steps) {
         return bounds.labels;
     }
-    graph_detail::Projector projector(matrix);
+    graph_detail::Projector projector(matrix, nonzeros);
     graph_detail::Vector p(n), q(n);
     for (int side = 0; side < 2; ++side) {
         graph_detail::Vector z(n, 1.);

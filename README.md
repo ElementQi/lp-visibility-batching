@@ -28,7 +28,13 @@ Two independent refinements apply to the general learner. A sharper bound on unq
 
 The source evaluates actual rational minors. The general compressed interface accepts an external epoch’s exact signs and rational log proxies. An axis table needs zero new minor requests for arbitrarily distant changes to any one price. [Compressed interface](visibility/calibration.py) · [Axis theorem](docs/price-lines.md)
 
-The C++ graph screen takes a rounded graph block and its entry error. It verifies signs with integer row intervals, then a compact batch LP can handle unresolved coordinates. Against the same graph batch in HiGHS, it won 15 of 20 held-out LP–price pairs (median ratio 2.24×) and 24 of 24 near-optimum Heart SVM–price pairs (3.91×), and 23 of 24 from four other classification datasets (2.35×). Timings start after graph construction. [Implementation](include/visibility/graph.hpp) · [Benchmark, including all regressions](docs/graph-benchmark.md)
+The C++ graph screen takes a rounded graph block and its entry error. It verifies signs with integer row intervals, then a compact batch LP can handle unresolved coordinates. In the original benchmark against the same graph batch in HiGHS, the screen won 15 of 20 held-out LP–price pairs (median ratio 2.24×) and 24 of 24 near-optimum Heart SVM–price pairs (3.91×), and 23 of 24 from four other classification datasets (2.35×). Timings start after graph construction. [Implementation](include/visibility/graph.hpp) · [Benchmark, including all regressions](docs/graph-benchmark.md)
+
+A sparse dictionary pass now tightens both sides directly from the pivot equations. Against the previous release screen, the median speed ratio was 1.12× on 20 public LP–price pairs. All 16 changed labels had independently certified visibility below one third on both sides. [Paired measurements and proof](docs/graph-benchmark.md#sparse-dictionary-pass)
+
+## Reduce an original LP before solving
+
+For equality-form LPs with embedded transport blocks, an optional C++ presolver identifies cost-preserving directed components, contracts their equations and lifts original primal and dual solutions. In a generated 5,760-row LP it reduced end-to-end time from 323 ms to 43 ms against single-threaded HiGHS. Five public MPS relaxations admitted a contraction and all five ran faster in direct HiGHS. [Algorithm, proof and measurements](docs/transport.md)
 
 Run the exact Python checks with `python3 -m unittest discover -s bench`.
 

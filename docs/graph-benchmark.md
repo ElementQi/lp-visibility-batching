@@ -53,3 +53,35 @@ python3 bench/ml_subset.py digits /tmp/digits64.data
 python3 bench/svm_budgets.py --tag-prefix digits /tmp/digits64.data /tmp/heart-sol /tmp/digits-graphs 64
 /tmp/graph-price /tmp/digits-graphs/digits64_*
 ```
+
+## Sparse dictionary pass
+
+A fundamental equation has the form $u_i+\sum_j M_{ij}v_j=0$ on the polar side, with the transposed sign-reversed equations on the primal side. Each candidate witness has coordinates in $[0,1]$. Multiply coefficients by $G=2^{20}$ and truncate toward zero. If the input error is $e$, replacing a coefficient by its grid integer contributes at most $\lceil Ge\rceil+1$ units of residual, or $\lceil Ge\rceil$ when the stored coefficient lies on the grid. Sum these charges across the whole equation, including stored zeros. For either sign, a positive term times its coordinate is bounded above by the total negative mass at the current coordinate bounds plus this residual. Rounding the new upper bound upward is sound. Four passes exploit previously tightened coordinates. A strict upper bound below one third certifies that the opposite sign can be returned.
+
+The implementation stores both row and column incidence lists when at most half the entries are nonzero. A pass then costs linear work in the stored incidences and dimensions. If heads remain unresolved it passes the valid bounds to the existing row and projection searches. At density at most one quarter the projection proposals also use sparse matrix-vector products. Correctness of an accepted label always uses the interval on the original graph. [Implementation](../include/visibility/graph.hpp) · [Perturbed-dictionary witness checks](../bench/graph_dictionary_test.cpp)
+
+These timings compare the previous screen at b9637ab with the new default in one binary, with identical inputs and residual LP. Each case had one warm-up and seven measured calls per implementation in alternating order. Times include screening, residual solution if needed, and decoding. They start after graph construction. These suites were already known during development.
+
+| Suite | Cases | Faster | Median previous / new | Range |
+|---|---:|---:|---:|---:|
+| Public LP–price pairs from the original held-out suite | 20 | 12 | 1.12× | 0.77–17.57× |
+| Original development suite | 12 | 5 | 0.99× | 0.95–6.76× |
+| Heart budgets | 24 | 10 | 0.99× | 0.96–1.04× |
+| Other classification budgets | 24 | 9 | 0.99× | 0.96–1.02× |
+
+For bell5 at zero price the median fell from 3.398 to 0.327 ms and for rgn at zero price from 43.20 to 29.29 ms. The qap04 zero-price median rose from 0.202 to 0.262 ms. Of the 80 masks, two differed from the previous implementation at a total of 16 coordinates. For each changed coordinate, independent rational upper bounds on its normalized primal and polar maxima were below 0.032 and $5.5\times10^{-10}$ respectively. These include the full input error allowance. [All paired medians](../bench/graph_dictionary_reference.csv) · [Independent box certificate](../bench/check_graph_invisible.py)
+
+To repeat the comparison with the fixtures above, place the earlier headers together in a separate directory and build the same driver with its reference mode enabled.
+
+```sh
+mkdir -p /tmp/reference-graph
+for h in graph screen; do
+  git show "b9637ab:include/visibility/$h.hpp" > "/tmp/reference-graph/$h.hpp"
+done
+g++ -O3 -std=c++17 '-DVISIBILITY_REFERENCE_GRAPH="/tmp/reference-graph/graph.hpp"' \
+    -I"$HIGHS/highs" -I"$HB" bench/graph.cpp -L"$HB/lib" -Wl,-rpath,"$HB/lib" \
+    -lhighs -o /tmp/graph-compare
+/tmp/graph-compare /tmp/graph-fixtures/adlittle_19
+g++ -O2 -std=c++17 bench/graph_dictionary_test.cpp -o /tmp/dictionary-test
+/tmp/dictionary-test
+```

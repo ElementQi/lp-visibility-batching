@@ -1,0 +1,81 @@
+suite,case,slots,previous_ms,dictionary_ms,previous_unresolved,dictionary_unresolved
+held-out LP,adlittle_0,139,2.75864,2.39283,0,0
+held-out LP,adlittle_19,139,3.62745,3.69276,0,0
+development,afiro,52,0.190866,0.191522,0,0
+development,afiro_11,52,0.247754,0.241981,0,0
+development,afiro_23,52,0.171894,0.028492,0,0
+held-out LP,avgas_0,27,0.043083,0.044822,0,0
+held-out LP,avgas_19,27,0.063287,0.065291,0,0
+held-out LP,bell5_0,254,3.39775,0.327112,0,0
+held-out LP,bell5_19,254,3.09144,0.235175,0,0
+development,brandy_0,304,30.4991,30.8158,0,0
+independent ML,cancer64_above_-18,192,2.72014,2.68129,0,0
+independent ML,cancer64_above_0,192,8.70597,8.82044,0,0
+independent ML,cancer64_above_18,192,8.5379,8.65959,0,0
+independent ML,cancer64_below_-18,192,2.66861,2.65945,0,0
+independent ML,cancer64_below_0,192,9.96647,10.1328,0,0
+independent ML,cancer64_below_18,192,10.0713,10.1538,0,0
+independent ML,digits64_above_-18,258,8.82325,9.03617,0,0
+independent ML,digits64_above_0,258,32.0028,32.1798,0,0
+independent ML,digits64_above_18,258,26.0403,26.082,0,0
+independent ML,digits64_below_-18,258,8.95411,8.84472,0,0
+independent ML,digits64_below_0,258,24.9284,25.1411,0,0
+independent ML,digits64_below_18,258,20.6245,20.8256,0,0
+development,e226_0,473,87.7859,77.1762,0,0
+held-out LP,egout_0,221,2.23558,0.188875,0,0
+held-out LP,egout_19,221,2.18708,0.124466,0,0
+held-out LP,flugpl_0,42,0.063001,0.066175,0,0
+held-out LP,flugpl_19,42,0.093457,0.095401,0,0
+development,galenet_0,23,0.027157,0.028669,0,0
+development,galenet_11,23,0.024764,0.025185,0,0
+heart budgets,heart128_above_-20,286,6.22527,6.19613,0,0
+heart budgets,heart128_above_0,286,37.7025,38.6256,0,0
+heart budgets,heart128_above_20,286,38.3831,39.3524,0,0
+heart budgets,heart128_below_-20,286,6.22013,6.14607,0,0
+heart budgets,heart128_below_0,286,15.2893,15.5659,0,0
+heart budgets,heart128_below_20,286,16.2494,16.5637,0,0
+heart budgets,heart270_above_-22,570,35.036,34.8362,0,0
+heart budgets,heart270_above_0,570,176.218,178.895,0,0
+heart budgets,heart270_above_22,570,174.503,176.676,0,0
+heart budgets,heart270_below_-22,570,35.0694,34.8648,0,0
+heart budgets,heart270_below_0,570,100.495,100.308,0,0
+heart budgets,heart270_below_22,570,101.426,101.708,0,0
+heart budgets,heart32_above_-16,94,0.46847,0.465442,0,0
+heart budgets,heart32_above_0,94,1.48464,1.54516,0,0
+heart budgets,heart32_above_16,94,1.02523,0.985901,0,0
+heart budgets,heart32_below_-16,94,0.455961,0.464654,0,0
+heart budgets,heart32_below_0,94,1.25166,1.26357,0,0
+heart budgets,heart32_below_16,94,1.29833,1.31612,0,0
+heart budgets,heart64_above_-18,158,1.27355,1.27764,0,0
+heart budgets,heart64_above_0,158,5.41265,5.38307,0,0
+heart budgets,heart64_above_18,158,6.0045,6.08979,0,0
+heart budgets,heart64_below_-18,158,1.2836,1.26618,0,0
+heart budgets,heart64_below_0,158,4.08348,4.04781,0,0
+heart budgets,heart64_below_18,158,4.05987,4.22444,0,0
+independent ML,iris64_above_-18,140,0.972782,0.998102,0,0
+independent ML,iris64_above_0,140,3.74568,3.86013,0,0
+independent ML,iris64_above_18,140,3.46992,3.61458,0,0
+independent ML,iris64_below_-18,140,0.957908,0.995049,0,0
+independent ML,iris64_below_0,140,3.73337,3.76961,0,0
+independent ML,iris64_below_18,140,3.46977,3.39424,0,0
+held-out LP,israel_0,317,38.55,39.7639,0,0
+held-out LP,israel_19,317,52.2307,53.23,0,0
+held-out LP,lseu_0,207,2.42471,2.33866,0,0
+held-out LP,lseu_19,207,5.13816,4.16804,0,0
+development,p0033_0,83,0.251618,0.037216,0,0
+held-out LP,qap04_0,89,0.202361,0.262411,0,0
+held-out LP,qap04_19,89,0.404532,0.066046,0,0
+held-out LP,rgn_0,365,43.1996,29.2948,0,0
+held-out LP,rgn_19,365,12.0664,11.1236,0,0
+development,svm128_0,286,5.04652,5.09888,0,0
+development,svm32,94,0.55165,0.555494,0,0
+development,svm64_0,158,1.1972,1.15054,0,0
+development,svm64_11,158,6.47009,6.82103,0,0
+independent ML,wine64_above_-18,158,1.41037,1.40453,0,0
+independent ML,wine64_above_0,158,4.52077,4.4512,0,0
+independent ML,wine64_above_18,158,4.06014,4.04729,0,0
+independent ML,wine64_below_-18,158,1.45403,1.44753,0,0
+independent ML,wine64_below_0,158,5.17998,5.18301,0,0
+independent ML,wine64_below_18,158,5.33836,5.30913,0,0
+held-out LP,woodinfe_0,104,0.47844,0.060983,0,0
+held-out LP,woodinfe_19,104,0.491581,0.06014,0,0

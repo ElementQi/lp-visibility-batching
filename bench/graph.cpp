@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+#ifdef VISIBILITY_REFERENCE_GRAPH
+#define visibility reference_visibility
+#include VISIBILITY_REFERENCE_GRAPH
+#undef visibility
+#endif
 #include "../include/visibility/graph.hpp"
 #include <chrono>
 #include <fstream>
@@ -101,12 +106,28 @@ int main(int argc, char **argv) {
             }
         }
         int n = r + d;
-        for (int rep = 0; rep < 5; ++rep) {
-            for (int j = 0; j < 3; ++j) {
-                int mode = (j + rep) % 3;
+#ifdef VISIBILITY_REFERENCE_GRAPH
+        constexpr int modes = 2, first = -1, repeats = 7;
+#else
+        constexpr int modes = 3, first = 0, repeats = 5;
+#endif
+        for (int rep = first; rep < repeats; ++rep) {
+            for (int j = 0; j < modes; ++j) {
+                int mode = (j + rep + modes) % modes;
                 const auto start = Clock::now();
+#ifdef VISIBILITY_REFERENCE_GRAPH
+                std::vector<Label> labels;
+                if (mode) {
+                    labels = visibility::screen_graph(m, 0x1p-50, 8 * n);
+                } else {
+                    auto previous = reference_visibility::screen_graph(m, 0x1p-50, 8 * n);
+                    labels.reserve(previous.size());
+                    for (auto label : previous) labels.push_back(static_cast<Label>(label));
+                }
+#else
                 auto labels = mode ? visibility::screen_graph(m, 0x1p-50, mode == 2 ? 8 * n : 0)
                                    : std::vector<Label>(n, Label::unresolved);
+#endif
                 const auto mid = Clock::now();
                 Labels out;
                 std::string status = "ok";
@@ -122,6 +143,7 @@ int main(int argc, char **argv) {
                     }
                 }
                 const auto end = Clock::now();
+                if (rep < 0) continue;
                 auto ms = [](auto a, auto b) {
                     return std::chrono::duration<double, std::milli>(b - a).count();
                 };
