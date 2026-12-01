@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run Python unit tests and exact checkers
+        run: |
+          python3 -m unittest discover -s bench -v
+          python3 bench/check_price_tree.py
+          python3 bench/check_chord_profiles.py
+      - name: Check local markdown links
+        run: |
+          python3 - <<'EOF'
+          import re, sys
+          from pathlib import Path
+
+          root = Path(".")
+          md_files = [root / "README.md"] + sorted((root / "docs").glob("*.md"))
+          broken = []
+          for f in md_files:
+              for m in re.finditer(r"\[([^\]]+)\]\(([^)]+)\)", f.read_text()):
+                  target = m.group(2)
+                  if target.startswith(("http://", "https://", "#")):
+                      continue
+                  resolved = (f.parent / target.split("#")[0]).resolve()
+                  if not resolved.exists():
+                      broken.append((str(f), m.group(0)))
+          if broken:
+              for b in broken:
+                  print("Broken link:", b)
+              sys.exit(1)
+          print(f"Checked {len(md_files)} markdown files: 0 broken local links.")
+          EOF
+
+  cpp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GMP
+        run: sudo apt-get update && sudo apt-get install -y libgmp-dev
+      - name: Build and run C++17 tests with strict warnings
+        run: make test-cpp
+
+  lean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build Lean 4 proofs and verify axioms
+        run: |
+          lake exe cache get
+          lake build 2>&1 | tee /tmp/lean-build.log
+          if grep -rn '\bsorry\b' *.lean; then
+            echo "Found sorry in Lean files!"
+            exit 1
+          fi
+          if grep -E "depends on axioms:" /tmp/lean-build.log | grep -vE "^.*depends on axioms: \[(propext|Classical\.choice|Quot\.sound)(, (propext|Classical\.choice|Quot\.sound))*\]$"; then
+            echo "Unexpected axiom detected!"
+            exit 1
+          fi

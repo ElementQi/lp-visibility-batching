@@ -38,7 +38,8 @@ def forest_form(source):
     free = tuple(j for j in range(n) if j not in fixed)
     edges = [[] for _ in range(n)]
     nonzeros = []
-    for i, (p, row) in enumerate(zip(pivots, source._rows)):
+    echelon = source.echelon_rows
+    for i, (p, row) in enumerate(zip(pivots, echelon)):
         for k, j in enumerate(free):
             v = row[j]
             if v:
@@ -62,7 +63,7 @@ def forest_form(source):
                     pending.append(j)
     matrix = tuple(
         tuple(row[j] * scales[j] / scales[i] for j in free)
-        for row, i in zip(source._rows, pivots)
+        for row, i in zip(echelon, pivots)
     )
     chords = tuple(e for e in nonzeros if e not in tree)
     return ForestForm(tuple(scales), pivots, free, matrix, chords)

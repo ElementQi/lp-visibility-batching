@@ -5,13 +5,13 @@ For a minimization LP with objective cᵀx, row bounds on Ax and variable bounds
 The Lean theorem `optimal_replay` proves soundness of the endpoint checks on the original rational model. [Formal proof](../BoundCertificates.lean)
 
 ~~~cpp
-#include "include/visibility/optimal.hpp"
+#include "visibility/optimal.hpp"
 namespace op = visibility::optimal;
 using S = op::Status;
 
 // Minimize x - 2z with 1 <= 3x + z <= 7, x free, 0 <= z <= 2.
-op::Model model{{{{0,3},{1,1}}}, {{1,7}}, {{{},{}},{0,2}}};
-auto result = op::recover(model, {1,-2}, {S::lower}, {S::basic,S::upper});
+op::Model model{{{{0, 3}, {1, 1}}}, {{1, 7}}, {{{}, {}}, {0, 2}}};
+auto result = op::recover(model, {1, -2}, {S::lower}, {S::basic, S::upper});
 // x = -1/3, z = 2, row price = 1/3, objective = -13/3.
 ~~~
 
@@ -24,6 +24,6 @@ For a point and prices obtained elsewhere, call `op::replay(model,cost,point,pri
 Exact basis verification is an established technique in rational LP. This implementation provides a standalone certificate interface for the original bounded model alongside the repository's infeasibility checker. [Gleixner, Steffy and Wolter](https://optimization-online.org/wp-content/uploads/2015/06/4948.pdf)
 
 ~~~sh
-c++ -O2 -std=c++17 bench/optimal_test.cpp -lgmpxx -lgmp -o /tmp/lp-optimal-test
+c++ -O2 -std=c++17 -Iinclude bench/optimal_test.cpp -lgmpxx -lgmp -o /tmp/lp-optimal-test
 /tmp/lp-optimal-test
 ~~~

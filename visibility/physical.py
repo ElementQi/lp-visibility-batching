@@ -124,6 +124,11 @@ class PhysicalSource:
         )
         self._cache = {}
 
+    @property
+    def echelon_rows(self):
+        """Return the canonical reduced row-echelon basis as immutable rationals."""
+        return tuple(tuple(row) for row in self._rows)
+
     def minor(self, cols, *, log_precision=None):
         """Exact determinant sign and approximate log magnitude relative to the first basis."""
         if (

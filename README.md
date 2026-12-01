@@ -1,14 +1,30 @@
-# Faster visibility queries for strongly polynomial linear programming
+# Low-precision visibility pricing for strongly polynomial linear programming
 
-**[Mengqi Li](https://elementqi.github.io/) · 25 November 2026**
+[![CI](https://github.com/ElementQi/lp-visibility-batching/actions/workflows/ci.yml/badge.svg)](https://github.com/ElementQi/lp-visibility-batching/actions/workflows/ci.yml)
 
-This repository develops complementary graph charts for the visibility queries in OpenAI’s *Strongly polynomial linear programming*. For a general LP price query on $N$ coordinates, a bounded graph chart needs $\Theta(\log(N+1))$ bits of absolute entry precision to distinguish all one-third-visible heads. The ordered triangular array can require $\Theta(N)$ bits, even with every represented entry sign supplied. Both statements have matching upper and lower bounds for their respective input representations. [Proof and separating families](docs/calibration.md)
+**[Mengqi Li](https://elementqi.github.io/) · 1 December 2026**
 
-The chart works with the original online minor compressor. Signed price comparisons form difference constraints on $2N$ vertices. Combining their cycle bound with the new chart reduces the compressor’s affine-type exponent from the published $\Theta(N^3)$ to $O(\log N)$. Holding the published learner and its other budgets fixed, this saves a factor $\Theta(N^3/\log N)$ in the number of scheduled price queries per completed run. Balanced calibration also lowers the full-run minor-request budget against a linear-precision triangular baseline. [Complexity accounting](docs/calibration.md#an-explicit-whole-learner-probe-improvement) · [Upstream algorithm](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Strongly-polynomial-linear-programming-November-24-2026/build/lp.tex)
+This repository develops complementary graph charts, sharp representation precision bounds, balanced elimination schedules, and certified screening kernels for the visibility queries in OpenAI’s [*Strongly polynomial linear programming*](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Strongly-polynomial-linear-programming-November-24-2026/build/lp.tex).
 
-## Use a graph chart
+## The precision hierarchy (Lean-verified)
 
-For an explicit rational row space, build a source once. The chart represents its priced row space in pivot/free order as $[I\; M]$ and its polar as $[-M^\top\; I]$. The same source supplies restricted problems and either side of the alternative.
+For a general LP price query on $N$ coordinates of rank $r$ ($L = 1 + \lceil\log_2 \max(1,r)\rceil$), distinguishing all one-third-visible heads exhibits a sharp three-tier precision hierarchy across input representations—even when every represented entry sign (including zeros) and all pivot indices are supplied:
+
+| Representation / acquisition schedule | Working precision $E$ | Matching lower bound | Minor lookups per price | Lean 4.34.1 theorem |
+|---|---:|---:|---:|---|
+| Ordered paired triangular array (tightened) | $O(N)$ | $\Omega(N)$ | $O(N^2)$ | [`triangular_precision_lower_bound`](PrecisionSeparation.lean) |
+| Balanced elimination, leaf queries only | $O(L \log N)$ | $\Omega(\log^2 N)$ at $r=\Theta(N)$ | $O(rN)$ | [`staircase_leaf_lower_bound`](PrecisionSeparation.lean) |
+| Balanced elimination, refreshed internal nodes | $O(\log N)$ | $\Omega(\log N)$ | $O(rNL)$ | [`graph_box_decoder`](BatchedVisibility.lean) · [`graph_precision_lower_bound`](PrecisionSeparation.lean) |
+
+The complementary graph chart works directly with the upstream online minor compressor. Signed price comparisons form octagonal difference constraints on $2N$ vertices, reducing the common-lift type exponent from the published $\Theta(N^3)$ to $K = E + O(\log(N+1)+\log(E+1)) = O(\log N)$. Holding the published learner and its other budgets fixed, this saves a factor $\Theta(N^3/\log N)$ in scheduled price queries per completed run (and improves the full-run minor-request upper budget by $\Theta(N/\log^2 N)$ even against a tightened linear-precision triangular baseline). Independently, a fixed-matrix Cramer/Hadamard bound on parametric affine extensions reduces the uniform demand range from $\log F = \Theta(D^4 J)$ to $O(D^3 J)$, saving another factor $\Theta(D)$ regardless of the calibration method. [Calibration & separating families](docs/calibration.md) · [Balanced construction](docs/balanced-calibration.md) · [Leaf staircase bound](docs/leaf-precision.md) · [Affine extension height](docs/extension-height.md)
+
+---
+
+## Part I · Core visibility calibration and pricing
+
+### Build and navigate a graph chart
+
+For an explicit rational row space, build a source once. The chart represents its priced row space in pivot/free order as $[I\mid M]$ and its polar as $[-M^\top\mid I]$. The same source supplies restricted problems, either side of the alternative, exact rational diagonal realizations, and zero-lookup coordinate price lines.
 
 ```python
 from visibility.physical import PhysicalSource
@@ -22,25 +38,15 @@ axes = AxisTable([0, 0, 0, 0], source.rank, source.view())
 far = axes.line(2).chart(10**100)
 ```
 
-Balanced row elimination uses $O(rN(1+\log r))$ minor requests at logarithmic precision. A leaf-only version uses $O(rN)$ at $O(\log(N+1)(1+\log r))$ bits. When rank is proportional to dimension, a family with opposite mandatory signs attains that precision order for the leaf transcript. [Separating family](docs/leaf-precision.md) An exact rational diagonal realizes the signed intervals on the original input and transports positive-margin solutions back. [Balanced construction](docs/balanced-calibration.md) · [Rational realization](docs/rational-lift.md)
+- **Compressed minor interface:** [`visibility/calibration.py`](visibility/calibration.py) and [`visibility/balanced.py`](visibility/balanced.py) accept an external epoch’s exact signs and rational log proxies; [`visibility/minor_view.py`](visibility/minor_view.py) shares one parent compressor across all restrictions in target recovery.
+- **Rational realization:** [`visibility/lift.py`](visibility/lift.py) computes an exact positive rational diagonal via synchronous multiplicative Bellman–Ford in $O(Nr(N-r))$ operations, transporting positive-margin chart solutions back to the original LP. [Proof](docs/rational-lift.md)
+- **Price lines:** [`visibility/axis.py`](visibility/axis.py) answers arbitrarily distant single-coordinate price changes from one stable minor table with zero additional minor requests and at most one pivot exchange. [Axis theorem](docs/price-lines.md)
+- **Exact rational shared-row reflection:** [`visibility/reflection.py`](visibility/reflection.py) computes exact rational two-sided visibility certificates via nonexpansive integer reflections on a calibrated paired basis.
+- **Learner constants:** [`docs/price-tree.md`](docs/price-tree.md) records rational certificates for four-slot ($O(N^{48}\log(NR+1))$) and five-slot ($O(N^{39}\log(NR+1))$) schedules; see [Concurrent work](#related-work-and-concurrent-projects) for tighter arity-4/6 bounds proved in Lean by `klamike/stronglypolynomial`.
 
-Two independent refinements apply to the general learner. A sharper bound on unqueried proxies saves a factor of the dissociation cap in the scheduled query count. A four-slot parameter choice reduces the probe bound from $O(N^{60}\log(NR+1))$ to $O(N^{48}\log(NR+1))$ at the same demand range $R$. [Extension proof](docs/extension-height.md) · [Learner proof and constants](docs/price-tree.md)
+### Remove arbitrary positive coordinate scales
 
-The source evaluates actual rational minors. The general compressed interface accepts an external epoch’s exact signs and rational log proxies. An axis table needs zero new minor requests for arbitrarily distant changes to any one price. [Compressed interface](visibility/calibration.py) · [Axis theorem](docs/price-lines.md)
-
-The C++ graph screen takes a rounded graph block and its entry error. It verifies signs with integer row intervals, then a compact batch LP can handle unresolved coordinates. In the original benchmark against the same graph batch in HiGHS, the screen won 15 of 20 held-out LP–price pairs (median ratio 2.24×) and 24 of 24 near-optimum Heart SVM–price pairs (3.91×), and 23 of 24 from four other classification datasets (2.35×). Timings start after graph construction. [Implementation](include/visibility/graph.hpp) · [Benchmark, including all regressions](docs/graph-benchmark.md)
-
-A sparse dictionary pass now tightens both sides directly from the pivot equations. Against the previous release screen, the median speed ratio was 1.12× on 20 public LP–price pairs. All 16 changed labels had independently certified visibility below one third on both sides. [Paired measurements and proof](docs/graph-benchmark.md#sparse-dictionary-pass)
-
-## Reduce an original LP before solving
-
-For equality-form LPs with embedded transport blocks, an optional C++ presolver identifies cost-preserving directed components, contracts their equations and lifts original primal and dual solutions. In a generated 5,760-row LP it reduced end-to-end time from 323 ms to 43 ms against single-threaded HiGHS. Five public MPS relaxations admitted a contraction and all five ran faster in direct HiGHS. [Algorithm, proof and measurements](docs/transport.md)
-
-Run the exact Python checks with `python3 -m unittest discover -s bench`.
-
-## Remove arbitrary positive coordinate scales
-
-A spanning forest of the original basis graph gives an exact canonical form under positive coordinate scaling. The general compressor then depends on the number of non-tree edges. With at most two such edges, four-bit entries suffice to preserve every maximal-minor sign. An LP on this short matrix and one original cofactor recover an exact target circuit. [Proof and finite table](docs/projective.md)
+A spanning forest of the original basis graph gives an exact canonical form under positive diagonal coordinate scaling. The compressor’s uniform dissociation cap then drops to $D = O((q+1)\log(q+2))$ in terms of the cycle rank $q$ (number of off-tree chords). With $q \le 2$, four-bit entries ($\le 8$) suffice to preserve all 201 rational sign profiles of the 40 maximal-minor forms; one short LP and one original cofactor recover an exact target circuit. [Proof and finite table](docs/projective.md)
 
 ```python
 from visibility.projective import forest_form, small_chord_rows, lift_elementary_target
@@ -48,24 +54,21 @@ from visibility.projective import forest_form, small_chord_rows, lift_elementary
 matrix = [[1, 0, 2, 4, 3], [0, 1, 1, 7, 11]]
 form = forest_form(PhysicalSource(matrix))
 rows = small_chord_rows(form)
-# The first surrogate row is an elementary nonnegative witness at target 0.
 original = lift_elementary_target(matrix, rows, rows[0], target=0)
 assert original == tuple(matrix[0])
 ```
 
-## One batch LP for all visible coordinates
+### One batch LP and C++17 interval screening
 
-Use the manuscript's paired box for a returned basis. Write $u_j=y_{j+}+\epsilon$ for its nonnegative shifted positive block. Put $\tau=1/(32N)$. Maximize $\sum_j t_j$ subject to the existing box constraints and $0\le t_j\le\min(u_j,\tau)$. Return plus at coordinate $i$ when $u_i\ge\tau/2$.
+Write $u_j = y_{j+}+\epsilon$ for the nonnegative shifted positive block (or $x_j = (a,aM)_j + Nd$ for a complementary graph with entry error $d$). Put $\tau = 1/(32N)$ and maximize $\sum_j t_j$ subject to the box constraints and $0 \le t_j \le \min(x_j, \tau)$. For any feasible point with additive gap $g \le \tau/32$:
 
-Suppose a feasible shifted point $v$ has $v_i\ge 1/4$. Given any feasible pair $(u,t)$, set $a=\tau-t_i$. A feasible competitor uses point $(1-a)u+av$ and cap variables $(1-a)t+(a/4)e_i$. Its score gain is $a(1/4-\sum_jt_j)$. Thus, if the objective gap is at most $g$,
+$$(\tau - t_i)(1/4 - N\tau) \le g,$$
 
-$$ (\tau-t_i)(1/4-N\tau)\le g. $$
+so every positive-visible head reaches $t_i \ge 6\tau/7 > \tau/2$, while orthogonality forces every polar-visible head strictly below $\tau/2$. Both implications hold for the same LP answer regardless of degeneracy.
 
-Every exact maximizer saturates all witnessed heads. At $g\le\tau/32$, each such cap variable still reaches $6\tau/7$. For an opposite witness $w$ with $w_i\ge1/3$, orthogonality to the true positive block and the calibrated entrywise error put $u_i$ strictly below $\tau/2$. Both implications hold for the same LP answer regardless of degeneracy. Signs at invisible heads can differ from the coordinatewise baseline.
-
-## Screen before building the LP
-
-The C++17 filter accepts a calibrated basis with columns ordered $[+\mid-]$ and a uniform absolute error bound per entry. It returns one of three labels per coordinate. If every label is resolved, the caller can skip LP construction. Otherwise keep the full original box and add cap variables only for unresolved coordinates, with the original $\tau$ and gap tolerance. The benchmark implements this path end to end. [Header](include/visibility/screen.hpp) · [Native caller](bench/paired.cpp)
+Before assembling the batch LP, two C++17 headers certify signs directly in integer interval arithmetic:
+- **Paired-basis screen** ([`include/visibility/screen.hpp`](include/visibility/screen.hpp)): applies outward-rounded dyadic intervals and quantized echelon proposals.
+- **Graph screen with sparse dictionary pass** ([`include/visibility/graph.hpp`](include/visibility/graph.hpp)): tightens both sides directly from the fundamental graph equations $[I\mid M]$ and $[-M^\top\mid I]$ with lumped truncation/error charges before falling back to projected proposals and a residual batch LP.
 
 ```cpp
 #include "visibility/screen.hpp"
@@ -73,78 +76,56 @@ The C++17 filter accepts a calibrated basis with columns ordered $[+\mid-]$ and 
 auto labels = visibility::screen(paired_basis, entry_error);
 ```
 
-For a true row $c$ from one block, any normalized nonnegative witness $w$ from the opposite space satisfies $c^\top w=0$. Start with $U_j=1$. If $a_j\le c_j$ and $0\le w_j\le U_j$, then every $a_i>0$ gives
+**Fixed-price benchmarks** (timings start after graph construction; single-threaded HiGHS 1.12.0 on Intel Xeon Gold 6240C):
+- Against the compact graph batch in HiGHS, the graph screen won **15/20** held-out public LP–price pairs (median ratio **2.24×**, worst regression RGN at 9.66 ms vs 40.19 ms), **24/24** Heart SVM budget pairs (**3.91×**), and **23/24** pairs across cancer/digits/iris/wine (**2.35×**).
+- Adding the sparse dictionary pass achieved a median **1.12×** speedup over the prior release screen on the 20 public LP–price pairs (all 16 changed labels had independently certified primal/polar visibility below 0.032). [Full measurements, regressions, and reproduction](docs/graph-benchmark.md) · [Paired lp_solve benchmark](bench/reference.csv) · [Screened vs full batch](bench/screen_reference.csv)
 
-$$
-w_i\le \frac{\sum_j \max(-a_j,0)U_j}{a_i}.
-$$
+---
 
-The filter rounds this upper bound **up**. Once $U_i<1/3$, the opposite side cannot be visible there, so the current block's sign is valid. Equality stays unresolved by that bound. Both row signs and row differences can tighten several coordinates at once. When at most a quarter of the heads remain, elimination proposes additional row combinations. The filter quantizes their weights and recomputes their intervals in integer arithmetic. Pass counts are fixed, and the optional elimination costs $O(m^2N+m^3)$ arithmetic operations for an $m$-row basis.
+## Check the Lean 4 proofs and test suite
 
-Supply an error bound that includes conversion of the basis to binary64. The filter expands entries outward on a dyadic grid. Finite entries outside its supported magnitude of four, or an error bound above one, yield all unresolved. On the residual batch the positive-head proof uses $k\tau\le1/32$ for $k$ unresolved coordinates. The negative-head bound still uses the original paired box. Lean checks the row inequality and the residual cap bound in `interval_row_bound` and `residual_fraction`. The native tests exercise rounding and strict thresholds.
+The repository pins **Lean 4.34.1** and Mathlib `d13f23b7` (matching upstream `openai/math`). Every Lean module prints the axioms of its main theorems; all depend strictly on `[propext, Classical.choice, Quot.sound]` with zero `sorry`s.
 
-## Check the proof
-
-With [Elan](https://github.com/leanprover/elan) installed, run from this directory:
+| Lean module | Formally verified theorems |
+|---|---|
+| [`BatchedVisibility.lean`](BatchedVisibility.lean) | `cap_deficit`, `exact_saturation`, `price_labels`, `paper_box_decoder`, `graph_box_decoder` ($O(\log N)$ precision), `interval_row_bound`, `dictionary_row_bound`, `residual_fraction` |
+| [`GraphCalibration.lean`](GraphCalibration.lean) | `signed_price_iff`, `cycle_type_transfer`, `exchange_gain`, `schur_error`, `near_identity_solve`, `rechart_factor_bound`, `rechart_injective`, `rechart_error_bound` ($\le 4k(1+2k)\delta$) |
+| [`PrecisionSeparation.lean`](PrecisionSeparation.lean) | `graph_precision_lower_bound` ($\Omega(\log N)$), `triangular_precision_lower_bound` ($\Omega(N)$), `staircase_leaf_lower_bound` ($\Omega(\log^2 N)$) |
+| [`BoundCertificates.lean`](BoundCertificates.lean) | `weak_duality`, `optimal_replay`, `farkas_replay` |
 
 ```sh
+# Python tests (17 unit tests + exact rational price-tree & 2-chord checkers)
+make test-python
+
+# C++17 tests with -Wall -Wextra -Wpedantic (requires GMP for transport/farkas/optimal)
+make test-cpp
+
+# Lean 4.34.1 build (requires Elan)
 lake exe cache get
 lake build
 ```
 
-The project pins Lean 4.33.0 and the mathlib revision in the Lake manifest. The main theorem takes explicit true and approximate matrices, the paper's precision constants, a feasible answer and its objective-gap guarantee. The graph proofs also check signed potentials, cycle-weight transfer, pivot growth, Schur product error and the perturbed-identity solve. The bounded-LP certificate module proves weak duality for optional row and variable bounds, optimality of a replayed point and prices, and infeasibility from a positive Farkas margin. These are mathematical soundness proofs for the replay conditions. Basis selection, GMP arithmetic and C++ execution are covered by the native tests. Each Lean module reports the axioms of its main theorems. [Visibility proofs](BatchedVisibility.lean) · [Graph lemmas](GraphCalibration.lean) · [Certificate proofs](BoundCertificates.lean)
+You can also install the pure-Python `visibility` package locally with `pip install -e .`.
 
-## Reproduce the benchmark
+---
 
-The paired-box benchmark compares the two tests using the same native lp_solve 5.5 library. The coordinate tests reuse a single LP model. Each setting has one warmup and five measured runs with alternating order. The three seed settings repeat the same chain matrix. The 36 settings contain 28 distinct matrices. On full paired 64-dimensional synthetic boxes, the original run gave these pooled medians across 15 observations per row.
+## Part II · Standalone exact LP utilities (outside the pricing paper)
 
-| Family | Coordinate tests (ms) | Batch test (ms) | Ratio |
-|---|---:|---:|---:|
-| Mixed signs | 68.44 | 10.00 | 6.84 |
-| Split sign blocks | 50.76 | 9.01 | 5.63 |
-| Chain | 50.39 | 8.38 | 6.01 |
+Alongside the visibility-pricing work, the repository includes three self-contained, GMP-backed C++17 headers for ordinary rational LPs. These are independent engineering utilities rather than claims about strongly polynomial LP complexity:
 
-The timing includes model assembly, solving and extraction at one price. The benchmarks use exact-product subspaces in mixed bases and a zero lower slack in binary64. The theorem includes the manuscript's nonzero error tolerance. An independent integer simplex calculation checked all 586 required signs among 840 coordinates of the distinct fixtures. Whole-solver performance, including price search and calibration restarts, is open. [Recorded observations](bench/reference.csv)
+- **Cost-preserving transport block contraction** ([`include/visibility/transport.hpp`](include/visibility/transport.hpp), [docs/transport.md](docs/transport.md)): contracts zero-reduced-cost strongly connected generalized-flow components inside arbitrary equality-form LPs and lifts primal, dual, recession, and Farkas records. Gave a 7.48× end-to-end speedup on a generated 5,760-row linked-transport family, while running slower than direct HiGHS on all 5 eligible public MPS relaxations (hence opt-in).
+- **Exact Farkas certificate recovery from numerical rays** ([`include/visibility/farkas.hpp`](include/visibility/farkas.hpp), [docs/farkas.md](docs/farkas.md)): projects floating-point rays onto exact rational support faces and replays them against original row/column bounds. Recovered independently verified rational certificates on all 29 Netlib LP/INFEAS models (3.155 s vs 5.455 s summed median wall time against forced-rational SoPlex 7.1.0 without PaPILO).
+- **Exact optimality certificate recovery from candidate bases** ([`include/visibility/optimal.hpp`](include/visibility/optimal.hpp), [docs/optimal.md](docs/optimal.md)): standard rational LP basis verification using one sparse LU elimination for both $Bx = h$ and $B^\top y = c$, paired with [`BoundCertificates.lean`](BoundCertificates.lean).
 
-On Linux with g++, Python 3 and liblpsolve55 installed, adjust the library directory for your installation:
+---
 
-```sh
-LP_DIR=/usr/lib/lp_solve
-g++ -O2 -std=c++17 bench/paired.cpp -L"$LP_DIR" -Wl,-rpath,"$LP_DIR" -llpsolve55 -o /tmp/lp-visibility-bench
-/tmp/lp-visibility-bench > /tmp/lp-visibility-timings.csv
-/tmp/lp-visibility-bench --matrices > /tmp/lp-visibility-matrices
-python3 bench/verify.py /tmp/lp-visibility-matrices /tmp/lp-visibility-timings.csv
-```
+## Related work and concurrent projects
 
-## Screened versus full batch
+- **Upstream algorithm:** OpenAI’s [*Strongly polynomial linear programming*](https://github.com/openai/math/tree/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Strongly-polynomial-linear-programming-November-24-2026) supplies the online minor compressor, calibrated visibility pricing, and global recursive market framework.
+- **Concurrent GitHub efforts (Nov 2026):**
+  - [`klamike/stronglypolynomial`](https://github.com/klamike/stronglypolynomial) formalizes the recursive market search and abstract query complexity in Lean 4.34.1, establishing tighter learner probe exponents ($O(N^{46})$ at arity 4 and $O(N^{35})$ at arity 6, superseding our arity-4 $N^{48}$ note in [docs/price-tree.md](docs/price-tree.md)), a Lean-verified dissociation bound $D < 12 d^2 \lceil\log_2(d+1)\rceil$, upstream Lean patches, and an independent signed-difference lift + linear-precision ($K \le 20N$) triangular calibration proof. Our complementary graph charts ($O(\log N)$ precision), matching $\Omega(N)$ / $\Omega(\log^2 N)$ / $\Omega(\log N)$ separation proofs, balanced elimination schedules, $O(D^3 J)$ affine extension height, and C++ screening kernels are orthogonal and complementary.
+  - [`blegat/CircuitPrices.jl`](https://github.com/blegat/CircuitPrices.jl) provides a Julia exact-arithmetic reference implementation of Sections 3–6 of the upstream preprint.
+  - [`lluiseriksson/openai-strongly-polynomial-lp-certificates`](https://github.com/lluiseriksson/openai-strongly-polynomial-lp-certificates) provides a constructive Lean 4 kernel and zero-float auditor for the upstream LP trichotomy, QP, and contraction mechanisms.
+- **Classical precedents:** Determinant exchanges and bounded interpolation coefficients follow barycentric spanners and strong rank-revealing QR ([Awerbuch and Kleinberg](https://www.cs.cornell.edu/~rdk/papers/OLSP.pdf), [Gu and Eisenstat](https://doi.org/10.1137/0917055)); signed difference-bound doubling follows octagonal abstract domains ([Miné](https://doi.org/10.1007/s10990-006-8609-1)); single-program maximum-support and complementary-subspace methods include [Mehdiloozad et al.](https://arxiv.org/abs/1503.09014), [Peña and Soheili](https://arxiv.org/abs/2003.08911), and [Ben-Ameur and Maddaloni](https://arxiv.org/abs/2609.37589); forest gauge normalization follows [Pendavingh and van Zwam](https://arxiv.org/abs/0806.4487); exact rational basis verification follows [Gleixner, Steffy, and Wolter](https://optimization-online.org/wp-content/uploads/2015/06/4948.pdf).
 
-Both paths below receive the same precomputed basis. Timings include screening, model assembly, solving and decoding. Each cell shows the median full-batch time divided by the median screened time at $N=64$ on an Intel Xeon Gold 6240C. The second gauge applies a dense signed row transformation to the same subspaces. [All 360 observations](bench/screen_reference.csv)
-
-| Matrix family | Shared-offset gauge | Varied gauge |
-|---|---:|---:|
-| Mixed signs | 0.96× | 0.97× |
-| Split sign blocks | 22.85× | 4.18× |
-| Chain | 16.67× | 3.52× |
-
-At this dimension all split and chain runs resolved all 64 labels before building the LP. The mixed runs resolved zero and paid the additional screening cost. The exact auditor checks both gauges against coordinate optima on the original subspaces. These measurements cover the visibility kernel at one price.
-
-```sh
-/tmp/lp-visibility-bench --screen > /tmp/lp-screen.csv
-python3 bench/verify_screen.py /tmp/lp-visibility-matrices /tmp/lp-screen.csv
-g++ -O2 -std=c++17 bench/screen_test.cpp -o /tmp/lp-screen-test
-/tmp/lp-screen-test
-```
-
-## Exact infeasibility certificates for ordinary LPs
-
-A companion C++ kernel takes a numerical row ray and reconstructs a rational Farkas certificate on the original row and variable bounds. With an elementary support supplied, the kernel needs only that support and one elimination. The numerical adapter recovered certificates on all 29 Netlib LP/INFEAS models, independently checked against the decimal MPS files. [Method, evidence and reproduction](docs/farkas.md)
-
-## Exact optimality certificates for ordinary LPs
-
-Given a candidate simplex basis and the original rational LP, the C++17 header recovers a primal point and dual prices with one factorization and checks optimality against every original row and variable bound. It also verifies externally supplied points and prices. [API and worked example](docs/optimal.md)
-
-## Related work and attribution
-
-OpenAI supplies the calibration and global pricing framework. Single-program maximum-support methods, projection/rescaling on complementary subspaces, and optimal supports in truncated cones are relevant earlier work. The result here concerns approximate objective values and two-sided visibility in a fixed, perturbed calibrated box. The research, implementation and Lean proof were developed with AI assistance. [Mehdiloozad et al.](https://arxiv.org/abs/1503.09014) · [Peña and Soheili](https://arxiv.org/abs/2003.08911) · [Ben-Ameur and Maddaloni](https://arxiv.org/abs/2609.37589)
-
-Code and text are available under the [Apache License 2.0](LICENSE).
+The research, implementation, and Lean proofs were developed with AI assistance. Code and text are available under the [Apache License 2.0](LICENSE).

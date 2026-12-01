@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lp-visibility-batching"
+version = "0.2.0"
+description = "Complementary graph charts, sharp precision bounds, and certified visibility queries for strongly polynomial linear programming."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [{ name = "Mengqi Li" }]
+
+[tool.setuptools.packages.find]
+include = ["visibility*"]

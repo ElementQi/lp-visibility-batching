@@ -13,12 +13,12 @@ Every infeasible finite system with consistent individual intervals admits such 
 Given $S,Z$, dense elimination takes $O(|S||Z|\min(|S|,|Z|))$ arithmetic operations plus input scanning and verification. Rational echelon coefficients are ratios of minors and have polynomial encoding length in the input. Finding the appropriate sets is the remaining search problem. This statement makes no assumption about the pivot count of a floating solver.
 
 ```cpp
-#include "include/visibility/farkas.hpp"
+#include "visibility/farkas.hpp"
 namespace fk = visibility::farkas;
 // 3x >= 1, 7x <= 0, x free
-fk::Model lp{{{{0,3}},{{0,7}}}, {{1,{}},{{},0}}, {{{},{}}}};
-auto from_sets = fk::repair_face(lp, {{0,1},{1,1}}, {0});
-auto from_prices = fk::repair(lp, {1.0,-3.0/7});
+fk::Model lp{{{{0, 3}}, {{0, 7}}}, {{1, {}}, {{}, 0}}, {{{}, {}}}};
+auto from_sets = fk::repair_face(lp, {{0, 1}, {1, 1}}, {0});
+auto from_prices = fk::repair(lp, {1.0, -3.0 / 7});
 ```
 
 ## Acquiring the sets from a numerical proposal
@@ -34,7 +34,7 @@ On the same 29 decimal files, we alternated fresh processes three times per mode
 The kernel depends only on GMP. The example uses SoPlex 7.1.0 to read MPS coefficients as exact rationals and HiGHS 1.12.0 for its numerical ray. MPS files in the Netlib directory can be unpacked with the Netlib emps utility. The Python checker reads those fixed-field decimal files independently, selects the first RHS and bounds vectors, and verifies each multiplier with Fraction arithmetic. [Netlib decoder](https://netlib.org/lp/data/emps.c)
 
 ```sh
-c++ -O2 -std=c++17 bench/farkas_test.cpp -lgmpxx -lgmp -o /tmp/farkas-test
+c++ -O2 -std=c++17 -Iinclude bench/farkas_test.cpp -lgmpxx -lgmp -o /tmp/farkas-test
 /tmp/farkas-test
 c++ -O2 -std=c++17 -I"$HIGHS_SRC/highs" -I"$HIGHS_BUILD" \
     -I"$SOPLEX_SRC/src" -I"$SOPLEX_BUILD" bench/farkas_mps.cpp \
