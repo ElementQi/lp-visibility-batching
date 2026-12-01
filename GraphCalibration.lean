@@ -1,4 +1,4 @@
-import Mathlib.Data.Real.Basic
+import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -138,6 +138,63 @@ theorem near_identity_solve {k : ℕ} (x : Fin k → ℝ) (f : Fin k → Fin k �
   have hi := hm i (Finset.mem_univ _)
   linarith [rhs m]
 
+/-- Multiplying an inverse factor bounded by 2 against an entrywise perturbation δ
+yields entries bounded by 2kδ. -/
+theorem rechart_factor_bound {k n : ℕ} (Ginv : Fin k → Fin k → ℝ)
+    (Delta : Fin k → Fin n → ℝ) {δ : ℝ}
+    (hG : ∀ i l, |Ginv i l| ≤ 2) (hD : ∀ l j, |Delta l j| ≤ δ) (i : Fin k) (j : Fin n) :
+    |∑ l, Ginv i l * Delta l j| ≤ 2 * (k : ℝ) * δ := by
+  calc
+    |∑ l, Ginv i l * Delta l j| ≤ ∑ l, |Ginv i l * Delta l j| := Finset.abs_sum_le_sum_abs _ _
+    _ = ∑ l, |Ginv i l| * |Delta l j| := by simp only [abs_mul]
+    _ ≤ ∑ _l : Fin k, 2 * δ :=
+      Finset.sum_le_sum (fun l _ => mul_le_mul (hG i l) (hD l j) (abs_nonneg _) (by norm_num))
+    _ = 2 * (k : ℝ) * δ := by simp [mul_comm, mul_left_comm]
+
+/-- Injectivity of the perturbed basis factor I + F_B under 2k²δ ≤ 1/2. -/
+theorem rechart_injective {k : ℕ} (FB : Fin k → Fin k → ℝ) (x : Fin k → ℝ) {δ : ℝ}
+    (hFB : ∀ i l, |FB i l| ≤ 2 * (k : ℝ) * δ) (hsmall : 2 * (k : ℝ)^2 * δ ≤ 1/2)
+    (hzero : ∀ i, x i + ∑ l, FB i l * x l = 0) (i : Fin k) : x i = 0 := by
+  have hr : ∀ r, ∑ l, |FB r l| ≤ 1/2 := fun r => by
+    calc
+      ∑ l, |FB r l| ≤ ∑ _l : Fin k, 2 * (k : ℝ) * δ := Finset.sum_le_sum (fun l _ => hFB r l)
+      _ = 2 * (k : ℝ)^2 * δ := by simp [sq, mul_assoc, mul_left_comm]
+      _ ≤ 1/2 := hsmall
+  have h := near_identity_solve x FB hr (fun r => by rw [hzero r, abs_zero]) i
+  have : |x i| ≤ 0 := by linarith
+  exact abs_eq_zero.mp (le_antisymm this (abs_nonneg _))
+
+/-- Complete recharting error transfer for balanced elimination:
+‖(G⋆)_B⁻¹ G⋆ - H‖_max ≤ 4k(1+2k)δ whenever ‖H‖_max ≤ 2, ‖F‖_max ≤ 2kδ, and 2k²δ ≤ 1/2. -/
+theorem rechart_error_bound {k n : ℕ} (H X F : Fin k → Fin n → ℝ) (FB : Fin k → Fin k → ℝ)
+    {δ : ℝ} (hδ : 0 ≤ δ) (hH : ∀ i j, |H i j| ≤ 2)
+    (hF : ∀ i j, |F i j| ≤ 2 * (k : ℝ) * δ) (hFB : ∀ i l, |FB i l| ≤ 2 * (k : ℝ) * δ)
+    (hsmall : 2 * (k : ℝ)^2 * δ ≤ 1/2)
+    (heq : ∀ i j, (X i j - H i j) + ∑ l, FB i l * (X l j - H l j) = F i j - ∑ l, FB i l * H l j)
+    (i : Fin k) (j : Fin n) : |X i j - H i j| ≤ 4 * (k : ℝ) * (1 + 2 * (k : ℝ)) * δ := by
+  have hr : ∀ r, ∑ l, |FB r l| ≤ 1/2 := fun r => by
+    calc
+      ∑ l, |FB r l| ≤ ∑ _l : Fin k, 2 * (k : ℝ) * δ := Finset.sum_le_sum (fun l _ => hFB r l)
+      _ = 2 * (k : ℝ)^2 * δ := by simp [sq, mul_assoc, mul_left_comm]
+      _ ≤ 1/2 := hsmall
+  have hrhs : ∀ r, |(X r j - H r j) + ∑ l, FB r l * (X l j - H l j)| ≤
+      2 * (k : ℝ) * (1 + 2 * (k : ℝ)) * δ := fun r => by
+    rw [heq r j]
+    have hprod : |∑ l, FB r l * H l j| ≤ 4 * (k : ℝ)^2 * δ := by
+      calc
+        |∑ l, FB r l * H l j| ≤ ∑ l, |FB r l * H l j| := Finset.abs_sum_le_sum_abs _ _
+        _ = ∑ l, |FB r l| * |H l j| := by simp only [abs_mul]
+        _ ≤ ∑ _l : Fin k, (2 * (k : ℝ) * δ) * 2 :=
+          Finset.sum_le_sum (fun l _ =>
+            mul_le_mul (hFB r l) (hH l j) (abs_nonneg _) (by positivity))
+        _ = 4 * (k : ℝ)^2 * δ := by simp; ring
+    calc
+      |F r j - ∑ l, FB r l * H l j| ≤ |F r j| + |∑ l, FB r l * H l j| := abs_sub _ _
+      _ ≤ 2 * (k : ℝ) * δ + 4 * (k : ℝ)^2 * δ := add_le_add (hF r j) hprod
+      _ = 2 * (k : ℝ) * (1 + 2 * (k : ℝ)) * δ := by ring
+  have h := near_identity_solve (fun r => X r j - H r j) FB hr hrhs i
+  linarith
+
 end P1.GraphCalibration
 
 #print axioms P1.GraphCalibration.signed_price_iff
@@ -146,3 +203,6 @@ end P1.GraphCalibration
 
 #print axioms P1.GraphCalibration.schur_error
 #print axioms P1.GraphCalibration.near_identity_solve
+#print axioms P1.GraphCalibration.rechart_factor_bound
+#print axioms P1.GraphCalibration.rechart_injective
+#print axioms P1.GraphCalibration.rechart_error_bound

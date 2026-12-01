@@ -1,5 +1,5 @@
 import Mathlib.Analysis.Convex.Basic
-import Mathlib.Data.Real.Basic
+import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -49,7 +49,7 @@ theorem cap_deficit {K : Set (Point n)} {τ gap : ℝ} {u t v : Point n} (i : Fi
       · have ha : a = τ - t i := rfl
         linarith
       · nlinarith [mul_le_mul_of_nonneg_left head a0]
-    · simp only [if_neg h, add_zero]
+    · simp only [h, ite_false, add_zero]
       exact ⟨base0, base_le.trans (ht.2 j).2.1, by linarith [mul_nonneg a0 (hv0 j)]⟩
   have sumq : ∑ j, q j = (1-a)*(∑ j, t j) + a/4 := by
     simp [q, Finset.sum_add_distrib, Finset.mul_sum]
@@ -360,6 +360,183 @@ theorem residual_fraction {K : Set (Point n)} {τ : ℝ} {u t v : Point n} (i : 
   have hb := mul_le_mul_of_nonneg_left budget hd
   nlinarith
 
+/-- Soundness of the sparse dictionary pass: rounding coefficients to an integer grid
+and lumping their entrywise errors gives a valid upper bound on every opposite witness. -/
+theorem dictionary_row_bound (i : Fin n) {a c leak w U : Point n}
+    (approx : ∀ j, |a j - c j| ≤ leak j) (orth : ∑ j, a j * w j = 0)
+    (hw : ∀ j, 0 ≤ w j ∧ w j ≤ 1) (upper : ∀ j, w j ≤ U j) :
+    c i * w i ≤ (∑ j, max (-c j) 0 * U j) + ∑ j, leak j := by
+  let loss : Point n := fun j => max (-c j) 0 * U j
+  have hsum : ∑ j, c j * w j ≤ ∑ j, leak j := by
+    calc
+      ∑ j, c j * w j = ∑ j, (a j * w j + (c j - a j) * w j) := by
+        apply Finset.sum_congr rfl
+        intro j _
+        ring
+      _ = ∑ j, (c j - a j) * w j := by rw [Finset.sum_add_distrib, orth, zero_add]
+      _ ≤ ∑ j, leak j := by
+        apply Finset.sum_le_sum
+        intro j _
+        have hdiff : c j - a j ≤ leak j := by
+          have := (abs_le.mp (approx j)).1
+          linarith
+        have hleak : 0 ≤ leak j := le_trans (abs_nonneg _) (approx j)
+        exact (mul_le_mul_of_nonneg_right hdiff (hw j).1).trans
+          (by simpa using mul_le_mul_of_nonneg_left (hw j).2 hleak)
+  have term (j : Fin n) : 0 ≤ c j * w j + loss j := by
+    have h₁ := mul_le_mul_of_nonneg_right (le_max_left (-c j) 0) (hw j).1
+    have h₂ := mul_le_mul_of_nonneg_left (upper j) (le_max_right (-c j) 0)
+    dsimp [loss]
+    linarith
+  have one := Finset.single_le_sum (f := fun j => c j * w j + loss j)
+    (fun j _ => term j) (Finset.mem_univ i)
+  rw [Finset.sum_add_distrib] at one
+  have hi : 0 ≤ loss i := mul_nonneg (le_max_right _ _) ((hw i).1.trans (upper i))
+  change c i * w i ≤ (∑ j, loss j) + ∑ j, leak j
+  linarith
+
+/-- Positive graph vector [a, aM] in pivot/free coordinate order. -/
+def graphPoint {r d : ℕ} (M : Fin r → Fin d → ℝ) (a : Point r) : Point (r + d) :=
+  Fin.addCases a (fun j => ∑ k, a k * M k j)
+
+/-- Polar graph vector [-Mᵀ b, b] in the same pivot/free coordinate order. -/
+def polarPoint {r d : ℕ} (M : Fin r → Fin d → ℝ) (b : Point d) : Point (r + d) :=
+  Fin.addCases (fun i => - ∑ j, M i j * b j) b
+
+theorem graphPoint_mix {r d : ℕ} (M : Fin r → Fin d → ℝ) (a b : Point r) (s t : ℝ) :
+    graphPoint M (s • a + t • b) = s • graphPoint M a + t • graphPoint M b := by
+  ext idx
+  refine Fin.addCases (fun i => ?_) (fun j => ?_) idx
+  · simp [graphPoint]
+  · simp [graphPoint, add_mul, mul_assoc, Finset.sum_add_distrib, Finset.mul_sum]
+
+/-- Complementary graphs [I | M] and [-Mᵀ | I] are exact orthogonal complements. -/
+theorem graph_polar_orth {r d : ℕ} (M : Fin r → Fin d → ℝ) (a : Point r) (b : Point d) :
+    ∑ t : Fin (r + d), polarPoint M b t * graphPoint M a t = 0 := by
+  rw [Fin.sum_univ_add]
+  simp only [polarPoint, graphPoint, Fin.addCases_left, Fin.addCases_right]
+  have hswap :
+      (∑ i : Fin r, (-(∑ j : Fin d, M i j * b j)) * a i) =
+      -(∑ j : Fin d, b j * ∑ i : Fin r, a i * M i j) := by
+    simp only [neg_mul, Finset.sum_neg_distrib, Finset.sum_mul, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    congr 1
+    apply Finset.sum_congr rfl
+    intro j _
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  rw [hswap]
+  ring
+
+/-- Shifted nonnegative polytope of the approximate complementary graph chart. -/
+def GraphShiftedBox {r d : ℕ} (M : Fin r → Fin d → ℝ) (δ : ℝ) : Set (Point (r + d)) :=
+  {x | ∃ a : Point r, Boxed 0 1 a ∧
+    Boxed (-((r + d : ℕ) : ℝ) * δ) (1 + ((r + d : ℕ) : ℝ) * δ) (graphPoint M a) ∧
+    ∀ t, x t = graphPoint M a t + ((r + d : ℕ) : ℝ) * δ}
+
+theorem graphShiftedBox_convex {r d : ℕ} (M : Fin r → Fin d → ℝ) (δ : ℝ) :
+    Convex ℝ (GraphShiftedBox M δ) := by
+  intro x hx y hy s t hs ht hst
+  obtain ⟨a, ha, hga, hxa⟩ := hx
+  obtain ⟨b, hb, hgb, hyb⟩ := hy
+  refine ⟨s • a + t • b, boxed_mix ha hb hs ht hst, ?_, ?_⟩
+  · rw [graphPoint_mix]
+    exact boxed_mix hga hgb hs ht hst
+  · intro idx
+    rw [graphPoint_mix]
+    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+    rw [hxa, hyb]
+    have hshift : s * (((r + d : ℕ) : ℝ) * δ) + t * (((r + d : ℕ) : ℝ) * δ) =
+        ((r + d : ℕ) : ℝ) * δ := by
+      rw [← add_mul, hst, one_mul]
+    linarith
+
+theorem graphShiftedBox_nonneg {r d : ℕ} {M : Fin r → Fin d → ℝ} {δ : ℝ}
+    {x : Point (r + d)} (hx : x ∈ GraphShiftedBox M δ) : ∀ t, 0 ≤ x t := by
+  obtain ⟨_, _, hg, shift⟩ := hx
+  intro t
+  rw [shift]
+  linarith [(hg t).1]
+
+theorem graphPoint_error {r d : ℕ} {M Mstar : Fin r → Fin d → ℝ} {a : Point r} {δ : ℝ}
+    (ha : Boxed 0 1 a) (hδ : 0 ≤ δ) (close : ∀ i j, |M i j - Mstar i j| ≤ δ)
+    (t : Fin (r + d)) : |graphPoint M a t - graphPoint Mstar a t| ≤ ((r + d : ℕ) : ℝ) * δ := by
+  refine Fin.addCases (fun i => ?_) (fun j => ?_) t
+  · simp only [graphPoint, Fin.addCases_left, sub_self, abs_zero]
+    positivity
+  · simp only [graphPoint, Fin.addCases_right]
+    rw [← Finset.sum_sub_distrib]
+    calc
+      |∑ k : Fin r, (a k * M k j - a k * Mstar k j)|
+          ≤ ∑ k : Fin r, |a k * M k j - a k * Mstar k j| := Finset.abs_sum_le_sum_abs _ _
+      _ ≤ ∑ _k : Fin r, δ := by
+        apply Finset.sum_le_sum
+        intro k _
+        rw [← mul_sub, abs_mul, abs_of_nonneg (ha k).1]
+        exact (mul_le_mul_of_nonneg_left (close k j) (ha k).1).trans
+          (by simpa using mul_le_mul_of_nonneg_right (ha k).2 hδ)
+      _ = (r : ℝ) * δ := by simp
+      _ ≤ ((r + d : ℕ) : ℝ) * δ := by
+        push_cast
+        nlinarith
+
+/-- Direct all-head LP visibility decoder on a complementary graph chart at
+logarithmic precision E = ⌈log₂(10^7 (N+1)^3)⌉. -/
+theorem graph_box_decoder {r d E : ℕ} (t₀ : Fin (r + d)) (hn : 0 < r + d)
+    (M Mstar : Fin r → Fin d → ℝ) {δ : ℝ} {x t : Point (r + d)}
+    (hE : (10^7 : ℝ) * (((r + d : ℕ) : ℝ) + 1)^3 ≤ (2 : ℝ)^E)
+    (hδ0 : 0 ≤ δ) (hδ : δ ≤ 96 / (2 : ℝ)^E)
+    (close : ∀ i j, |M i j - Mstar i j| ≤ δ)
+    (ht : Feasible (GraphShiftedBox M δ) (1 / (32 * ((r + d : ℕ) : ℝ))) x t)
+    (opt : Within (GraphShiftedBox M δ) (1 / (32 * ((r + d : ℕ) : ℝ))) t
+      ((1 / (32 * ((r + d : ℕ) : ℝ))) / 32)) :
+    ((∃ a : Point r, Boxed 0 1 (graphPoint Mstar a) ∧ 1/3 ≤ graphPoint Mstar a t₀) →
+      (1 / (32 * ((r + d : ℕ) : ℝ))) / 2 ≤ x t₀) ∧
+    ((∃ b : Point d, Boxed 0 1 (polarPoint Mstar b) ∧ 1/3 ≤ polarPoint Mstar b t₀) →
+      x t₀ < (1 / (32 * ((r + d : ℕ) : ℝ))) / 2) := by
+  set N : ℝ := ((r + d : ℕ) : ℝ)
+  set τ : ℝ := 1 / (32 * N)
+  have hN1 : (1 : ℝ) ≤ N := by dsimp [N]; exact_mod_cast hn
+  have hNpos : 0 < N := by linarith
+  have h2Epos : (0 : ℝ) < (2 : ℝ)^E := by positivity
+  have hprec : 3 * N * (2 * N * δ) < τ / 2 := by
+    have hmul : δ * (2 : ℝ)^E ≤ 96 := (le_div_iff₀ h2Epos).mp hδ
+    have hN3 : (10^7 : ℝ) * N^3 ≤ (2 : ℝ)^E := by
+      have : N^3 ≤ (N + 1)^3 := by nlinarith
+      nlinarith
+    have hδN3 : δ * ((10^7 : ℝ) * N^3) ≤ 96 :=
+      (mul_le_mul_of_nonneg_left hN3 hδ0).trans hmul
+    have h1 : 384 * N^3 * δ < 1 := by nlinarith
+    dsimp [τ]
+    rw [div_div]
+    rw [lt_div_iff₀ (by positivity)]
+    nlinarith
+  obtain ⟨hpos, hneg⟩ := price_labels (n := r + d) hn rfl
+    (graphShiftedBox_convex M δ) ht opt (by positivity : 0 ≤ 2 * N * δ) hprec t₀
+  constructor
+  · rintro ⟨a, hbox, hhead⟩
+    have ha : Boxed 0 1 a := fun i => by
+      simpa [graphPoint] using hbox (Fin.castAdd d i)
+    have hga : Boxed (-N * δ) (1 + N * δ) (graphPoint M a) := fun idx => by
+      have herr := abs_le.mp (graphPoint_error ha hδ0 close idx)
+      exact ⟨by linarith [(hbox idx).1], by linarith [(hbox idx).2]⟩
+    let v : Point (r + d) := fun idx => graphPoint M a idx + N * δ
+    have hv : v ∈ GraphShiftedBox M δ := ⟨a, ha, hga, fun _ => rfl⟩
+    have hvhead : 1/4 ≤ v t₀ := by
+      have herr := abs_le.mp (graphPoint_error ha hδ0 close t₀)
+      dsimp [v]
+      linarith
+    exact hpos ⟨v, hv, graphShiftedBox_nonneg hv, hvhead⟩
+  · rintro ⟨b, hw, hhead⟩
+    obtain ⟨a, ha, _, hshift⟩ := ht.1
+    apply hneg
+    refine ⟨graphPoint Mstar a, polarPoint Mstar b, hw, hhead, graph_polar_orth Mstar a b,
+      fun idx => ?_⟩
+    have herr := abs_le.mp (graphPoint_error ha hδ0 close idx)
+    rw [hshift idx]
+    linarith
+
 end P1.BatchedVisibility
 
 #print axioms P1.BatchedVisibility.price_labels
@@ -373,3 +550,5 @@ end P1.BatchedVisibility
 
 #print axioms P1.BatchedVisibility.interval_row_bound
 #print axioms P1.BatchedVisibility.residual_fraction
+#print axioms P1.BatchedVisibility.dictionary_row_bound
+#print axioms P1.BatchedVisibility.graph_box_decoder
