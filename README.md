@@ -10,13 +10,13 @@ This repository develops complementary graph charts, sharp representation precis
 
 For a general LP price query on $N$ coordinates of rank $r$ ($L = 1 + \lceil\log_2 \max(1,r)\rceil$), distinguishing all one-third-visible heads exhibits a sharp three-tier precision hierarchy across input representations—even when every represented entry sign (including zeros) and all pivot indices are supplied:
 
-| Representation / acquisition schedule | Working precision $E$ | Matching lower bound | Minor lookups per price | Lean 4.34.1 theorem |
+| Representation / acquisition schedule | Working precision $E$ | Matching lower bound | Minor lookups per price | Lean 4.34.1 theorems |
 |---|---:|---:|---:|---|
 | Ordered paired triangular array (tightened) | $O(N)$ | $\Omega(N)$ | $O(N^2)$ | [`triangular_precision_lower_bound`](PrecisionSeparation.lean) |
-| Balanced elimination, leaf queries only | $O(L \log N)$ | $\Omega(\log^2 N)$ at $r=\Theta(N)$ | $O(rN)$ | [`staircase_leaf_lower_bound`](PrecisionSeparation.lean) |
-| Balanced elimination, refreshed internal nodes | $O(\log N)$ | $\Omega(\log N)$ | $O(rNL)$ | [`graph_box_decoder`](BatchedVisibility.lean) · [`graph_precision_lower_bound`](PrecisionSeparation.lean) |
+| Balanced elimination, leaf queries only | $O(L \log N)$ | $\Omega(\log^2 N)$ at $r=\Theta(N)$ | $O(rN)$ | [`leaf_only_tree_sound`](GraphCalibration.lean) · [`leafLookups_eq`](GraphCalibration.lean) · [`staircase_leaf_lower_bound`](PrecisionSeparation.lean) |
+| Balanced elimination, refreshed internal nodes | $O(\log N)$ | $\Omega(\log N)$ | $O(rNL)$ | [`refreshed_merge_closes`](GraphCalibration.lean) · [`refreshLookups_le`](GraphCalibration.lean) · [`graph_box_decoder`](BatchedVisibility.lean) · [`graph_precision_lower_bound`](PrecisionSeparation.lean) |
 
-The complementary graph chart works directly with the upstream online minor compressor. Signed price comparisons form octagonal difference constraints on $2N$ vertices, reducing the common-lift type exponent from the published $\Theta(N^3)$ to $K = E + O(\log(N+1)+\log(E+1)) = O(\log N)$. Holding the published learner and its other budgets fixed, this saves a factor $\Theta(N^3/\log N)$ in scheduled price queries per completed run (and improves the full-run minor-request upper budget by $\Theta(N/\log^2 N)$ even against a tightened linear-precision triangular baseline). Independently, a fixed-matrix Cramer/Hadamard bound on parametric affine extensions reduces the uniform demand range from $\log F = \Theta(D^4 J)$ to $O(D^3 J)$, saving another factor $\Theta(D)$ regardless of the calibration method. [Calibration & separating families](docs/calibration.md) · [Balanced construction](docs/balanced-calibration.md) · [Leaf staircase bound](docs/leaf-precision.md) · [Affine extension height](docs/extension-height.md)
+The complementary graph chart works directly with the upstream online minor compressor. Signed price comparisons form octagonal difference constraints on $2N$ vertices, reducing the common-lift type exponent from the published $\Theta(N^3)$ to $K = E + O(\log(N+1)+\log(E+1)) = O(\log N)$. Holding the published learner and its other budgets fixed, this saves a factor $\Theta(N^3/\log N)$ in scheduled price queries per completed run (and improves the full-run minor-request upper budget by $\Theta(N/\log^2 N)$ even against a tightened linear-precision triangular baseline). Independently, a fixed-matrix Cramer/Hadamard bound on parametric affine extensions (formalized in [`ExtensionHeight.lean`](ExtensionHeight.lean)) reduces the uniform demand range from $\log F = \Theta(D^4 J)$ to $O(D^3 J)$, saving another factor $\Theta(D)$ regardless of the calibration method. [Calibration & separating families](docs/calibration.md) · [Balanced construction](docs/balanced-calibration.md) · [Leaf staircase bound](docs/leaf-precision.md) · [Affine extension height](docs/extension-height.md)
 
 ---
 
@@ -89,8 +89,9 @@ The repository pins **Lean 4.34.1** and Mathlib `d13f23b7` (matching upstream `o
 | Lean module | Formally verified theorems |
 |---|---|
 | [`BatchedVisibility.lean`](BatchedVisibility.lean) | `cap_deficit`, `exact_saturation`, `price_labels`, `paper_box_decoder`, `graph_box_decoder` ($O(\log N)$ precision), `interval_row_bound`, `dictionary_row_bound`, `residual_fraction` |
-| [`GraphCalibration.lean`](GraphCalibration.lean) | `signed_price_iff`, `cycle_type_transfer`, `exchange_gain`, `schur_error`, `near_identity_solve`, `rechart_factor_bound`, `rechart_injective`, `rechart_error_bound` ($\le 4k(1+2k)\delta$) |
+| [`GraphCalibration.lean`](GraphCalibration.lean) | `signed_price_iff`, `cycle_type_transfer`, `exchange_gain`, `schur_error`, `near_identity_solve`, `rechart_factor_bound`, `rechart_injective`, `rechart_error_bound`, `merge_amplification_le`, `refresh_quotient_error`, `refreshed_merge_closes`, `ElimTree.leafLookups_eq`, `ElimTree.refreshLookups_le`, `ElimTree.leaf_only_tree_sound` |
 | [`PrecisionSeparation.lean`](PrecisionSeparation.lean) | `graph_precision_lower_bound` ($\Omega(\log N)$), `triangular_precision_lower_bound` ($\Omega(N)$), `staircase_leaf_lower_bound` ($\Omega(\log^2 N)$) |
+| [`ExtensionHeight.lean`](ExtensionHeight.lean) | `det_abs_le_prod_row_l1`, `det_abs_le_pow_row_l1`, `cramer_abs_le`, `rational_system_linear_height`, `affine_extension_height` ($F_{\rm new}=(D+2)^2(A+1)^D U\eta^{-1}$), `extension_range_cubic_exponent` ($O(D^3 J)$) |
 | [`BoundCertificates.lean`](BoundCertificates.lean) | `weak_duality`, `optimal_replay`, `farkas_replay` |
 
 ```sh
