@@ -139,6 +139,10 @@ g++ -O2 -std=c++17 bench/screen_test.cpp -o /tmp/lp-screen-test
 
 A companion C++ kernel takes a numerical row ray and reconstructs a rational Farkas certificate on the original row and variable bounds. With an elementary support supplied, the kernel needs only that support and one elimination. The numerical adapter recovered certificates on all 29 Netlib LP/INFEAS models, independently checked against the decimal MPS files. [Method, evidence and reproduction](docs/farkas.md)
 
+## Exact optimality certificates for ordinary LPs
+
+Given a candidate simplex basis and the original rational LP, the C++17 header recovers a primal point and dual prices with one factorization and checks optimality against every original row and variable bound. It also verifies externally supplied points and prices. [API and worked example](docs/optimal.md)
+
 ## Related work and attribution
 
 OpenAI supplies the calibration and global pricing framework. Single-program maximum-support methods, projection/rescaling on complementary subspaces, and optimal supports in truncated cones are relevant earlier work. The result here concerns approximate objective values and two-sided visibility in a fixed, perturbed calibrated box. The research, implementation and Lean proof were developed with AI assistance. [Mehdiloozad et al.](https://arxiv.org/abs/1503.09014) · [Peña and Soheili](https://arxiv.org/abs/2003.08911) · [Ben-Ameur and Maddaloni](https://arxiv.org/abs/2609.37589)
