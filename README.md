@@ -92,7 +92,7 @@ lake exe cache get
 lake build
 ```
 
-The project pins Lean 4.33.0 and the mathlib revision in the Lake manifest. The main theorem takes explicit true and approximate matrices, the paper's precision constants, a feasible answer and its objective-gap guarantee. The graph proofs also check signed potentials, cycle-weight transfer, pivot growth, Schur product error and the perturbed-identity solve. Both files report their axioms. [Visibility proofs](BatchedVisibility.lean) · [Graph lemmas](GraphCalibration.lean)
+The project pins Lean 4.33.0 and the mathlib revision in the Lake manifest. The main theorem takes explicit true and approximate matrices, the paper's precision constants, a feasible answer and its objective-gap guarantee. The graph proofs also check signed potentials, cycle-weight transfer, pivot growth, Schur product error and the perturbed-identity solve. The bounded-LP certificate module proves weak duality for optional row and variable bounds, optimality of a replayed point and prices, and infeasibility from a positive Farkas margin. These are mathematical soundness proofs for the replay conditions. Basis selection, GMP arithmetic and C++ execution are covered by the native tests. Each Lean module reports the axioms of its main theorems. [Visibility proofs](BatchedVisibility.lean) · [Graph lemmas](GraphCalibration.lean) · [Certificate proofs](BoundCertificates.lean)
 
 ## Reproduce the benchmark
 

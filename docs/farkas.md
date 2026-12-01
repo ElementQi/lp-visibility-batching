@@ -2,6 +2,8 @@
 
 For row intervals on $Ax$ and coordinate intervals on $x$, a row multiplier $y$ fixes the coordinate multiplier $z=-A^Ty$. For each nonzero multiplier $p_i$ in $(y,z)$, take its lower endpoint $e_i$ if $p_i>0$ and its upper endpoint if $p_i<0$. Finite selected endpoints and a positive margin $\sum_i p_i e_i$ prove infeasibility. Every feasible point would give $0=y^TAx+z^Tx\ge\sum_i p_i e_i$. The C++17 header uses GMP rationals. It returns the sparse pair of multipliers and the exact margin. [Header](../include/visibility/farkas.hpp)
 
+The Lean theorem `farkas_replay` proves soundness of the endpoint checks on the original rational model. [Formal proof](../BoundCertificates.lean)
+
 ## Reconstruction with exact support information
 
 Suppose a subset $S$ of rows may have nonzero prices, and $Z$ specifies coordinate prices that must vanish. Restrict $y$ to $S$ and form $E=A_{S,Z}^T$. When $\dim\ker E=1$ and one orientation on that line certifies infeasibility, **the sets alone suffice**. Set all anchors on $S$ to one. Echelon elimination leaves one nonpivot coordinate, which retains its value one. Back substitution therefore returns a nonzero generator. Trying both orientations and checking all physical intervals recovers a certificate. This works with arbitrary rational coefficients, free variables, equalities and redundant rows.

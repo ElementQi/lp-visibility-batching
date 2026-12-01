@@ -1,6 +1,6 @@
 name = "lp_visibility_batching"
 version = "0.1.0"
-defaultTargets = ["BatchedVisibility", "GraphCalibration"]
+defaultTargets = ["BatchedVisibility", "GraphCalibration", "BoundCertificates"]
 
 [[require]]
 name = "mathlib"
@@ -12,3 +12,6 @@ name = "BatchedVisibility"
 
 [[lean_lib]]
 name = "GraphCalibration"
+
+[[lean_lib]]
+name = "BoundCertificates"

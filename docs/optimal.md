@@ -2,6 +2,8 @@
 
 For a minimization LP with objective cᵀx, row bounds on Ax and variable bounds on x, pass the original rational data and the row and column statuses of a candidate simplex basis. The C++17 header uses GMP rationals and shares the interval model used by the Farkas verifier. Both functions return an optional certificate containing the primal point, row prices, reduced costs and objective. An empty result leaves the LP status unresolved. Dimension errors throw an exception. Use canonical GMP rationals as inputs. [Header](../include/visibility/optimal.hpp)
 
+The Lean theorem `optimal_replay` proves soundness of the endpoint checks on the original rational model. [Formal proof](../BoundCertificates.lean)
+
 ~~~cpp
 #include "include/visibility/optimal.hpp"
 namespace op = visibility::optimal;
