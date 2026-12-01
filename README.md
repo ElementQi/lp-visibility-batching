@@ -110,9 +110,9 @@ You can also install the pure-Python `visibility` package locally with `pip inst
 
 ---
 
-## Part II · Standalone exact LP utilities (outside the pricing paper)
+## Part II · Standalone exact LP utilities
 
-Alongside the visibility-pricing work, the repository includes three self-contained, GMP-backed C++17 headers for ordinary rational LPs. These are independent engineering utilities rather than claims about strongly polynomial LP complexity:
+Alongside the visibility-pricing core, the repository includes three self-contained, GMP-backed C++17 headers for ordinary rational LPs. These are independent engineering utilities rather than claims about strongly polynomial LP complexity:
 
 - **Cost-preserving transport block contraction** ([`include/visibility/transport.hpp`](include/visibility/transport.hpp), [docs/transport.md](docs/transport.md)): contracts zero-reduced-cost strongly connected generalized-flow components inside arbitrary equality-form LPs and lifts primal, dual, recession, and Farkas records. Gave a 7.48× end-to-end speedup on a generated 5,760-row linked-transport family, while running slower than direct HiGHS on all 5 eligible public MPS relaxations (hence opt-in).
 - **Exact Farkas certificate recovery from numerical rays** ([`include/visibility/farkas.hpp`](include/visibility/farkas.hpp), [docs/farkas.md](docs/farkas.md)): projects floating-point rays onto exact rational support faces and replays them against original row/column bounds. Recovered independently verified rational certificates on all 29 Netlib LP/INFEAS models (3.155 s vs 5.455 s summed median wall time against forced-rational SoPlex 7.1.0 without PaPILO).
